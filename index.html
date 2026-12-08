@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>FonlyTable — a SENSICODE99 game</title>
+<meta name="description" content="FonlyTable: a free browser host-stand game. Work the book on FonlyTable and Fesy — seat reservations and walk-ins at the right tables before they walk. No downloads, no sign-ups.">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: #070a12; color: #e8edf5;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 18px 12px 28px;
+    background-image: radial-gradient(1100px 500px at 50% -8%, rgba(224,49,49,.10), transparent 60%),
+                      radial-gradient(900px 480px at 85% 0%, rgba(124,92,255,.13), transparent 55%);
+  }
+  header.top { text-align: center; margin-bottom: 10px; }
+  header.top h1 { margin: 0; font-size: 26px; letter-spacing: 3px; font-weight: 900; }
+  header.top h1 .neon { color: #ff5c5c; text-shadow: 0 0 16px rgba(255,92,92,.75); }
+  header.top p { margin: 4px 0 0; color: #9fb0c7; font-size: 13.5px; }
+  header.top a { color: #6ea8ff; }
+  #wrap { width: min(96vw, 980px); }
+  canvas {
+    display: block; width: 100%; height: auto; border-radius: 16px;
+    border: 1px solid #26334d; background: #0b0f17;
+    box-shadow: 0 24px 60px rgba(0,0,0,.55);
+    touch-action: manipulation; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
+  }
+  .hint { text-align: center; color: #5f7089; font-size: 12.5px; margin-top: 10px; line-height: 1.6; }
+  footer { margin-top: 12px; color: #5f7089; font-size: 12.5px; text-align: center; }
+  footer a { color: #9fb0c7; }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>FONLY<span class="neon">TABLE</span></h1>
+  <p>A <a href="https://sensicode99.com">SENSICODE99</a> game · work the host stand · the book is live on FonlyTable &amp; Fesy</p>
+</header>
+
+<div id="wrap">
+  <canvas id="game" width="960" height="540" aria-label="FonlyTable host stand game"></canvas>
+  <p class="hint">Tap a party at the door to select it, then tap a free table that fits.<br>
+  Exact-size tables are perfect fits. Bus dirty tables with a tap. Don't keep reservations waiting.</p>
+</div>
+
+<footer>
+  Free in your browser · no downloads · <a href="https://games.sensicode99.com">More SENSICODE99 games</a>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ============================== data ============================== */
+  var NAMES = ['Garcia', 'Nguyen', "O'Brien", 'Kowalski', 'Smith', 'Patel', 'Murphy', 'Rossi',
+               'Kim', 'Cohen', 'Alvarez', 'Park', 'Novak', 'Fitzgerald', 'Romano', 'Chen',
+               'Okafor', 'Lindqvist', 'Dubois', 'Johnson', 'Marino', 'Ferro', 'Costa', 'Reyes'];
+  var RES_SIZES = [2, 2, 2, 3, 4, 4, 4, 5, 6, 8];
+  var WALK_SIZES = [1, 2, 2, 3, 4, 5, 6];
+  // floor plan: x, y, w, h in the floor area (panel ends at x=308)
+  var TABLE_DEFS = [
+    { cap: 2, x: 356, y: 108, w: 74, h: 74 },
+    { cap: 2, x: 486, y: 108, w: 74, h: 74 },
+    { cap: 4, x: 616, y: 100, w: 96, h: 96 },
+    { cap: 4, x: 768, y: 100, w: 96, h: 96 },
+    { cap: 6, x: 380, y: 268, w: 150, h: 84 },
+    { cap: 8, x: 610, y: 258, w: 220, h: 96 }
+  ];
+  var SERVICE_MIN = 300; // 5:00 PM -> 10:00 PM
+  var MIN_PER_SEC = 2;   // 1 real second = 2 game minutes
+
+  /* ============================== stats ============================== */
+  var STATS_KEY = 'sensicode99_game_stats';
+  var GAME_ID = 'fonlytable';
+  function loadStats() {
+    try { return JSON.parse(localStorage.getItem(STATS_KEY) || '{}') || {}; }
+    catch (e) { return {}; }
+  }
+  function saveStats(patch) {
+    try {
+      var all = loadStats();
+      var s = all[GAME_ID] || { plays: 0, best: 0, bestLabel: '', seconds: 0, lastPlayed: '' };
+      patch(s);
+      all[GAME_ID] = s;
+      localStorage.setItem(STATS_KEY, JSON.stringify(all));
+    } catch (e) { /* private mode */ }
+  }
+
+  /* ============================== canvas ============================== */
+  var W = 960, H = 540;
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+
+  /* ============================== state ============================== */
+  var state = 'menu'; // menu | playing | over
+  var gameMin = 0; // minutes since 5:00 PM
+  var parties = []; // {id,name,size,time,source,status,arrivedAt,maxWait}
+  var tables = []; // {i,cap,x,y,w,h,state,partyId,freeAt}
+  var selectedId = null;
+  var covers = 0, perfectFits = 0, seatedCount = 0, strikes = 0;
+  var walkinT = 12, phoneT = 30;
+  var phone = null; // {name,size,time,until}
+  var nextId = 1, nameIdx = 0;
+  var floaters = [];
+  var playSeconds = 0, statTick = 0;
+  var endStats = null, serviceComplete = false;
+  var pointer = { x: -1, y: -1 };
+
+  function fmtTime(m) {
+    var total = 17 * 60 + Math.floor(m);
+    var h24 = Math.floor(total / 60), mm = total % 60;
+    var ap = h24 >= 12 ? 'PM' : 'AM';
+    var h12 = h24 % 12; if (h12 === 0) h12 = 12;
+    return h12 + ':' + (mm < 10 ? '0' : '') + mm + ' ' + ap;
+  }
+  function nextName() { return NAMES[(nameIdx++) % NAMES.length] + (nameIdx > NAMES.length ? ' ' + Math.ceil(nameIdx / NAMES.length) : ''); }
+  function makeReservation(time, source) {
+    return { id: nextId++, name: nextName(), size: RES_SIZES[Math.floor(Math.random() * RES_SIZES.length)],
+             time: time, source: source, status: 'booked', arrivedAt: 0, maxWait: 34 };
+  }
+  function startService() {
+    state = 'playing';
+    gameMin = 0; covers = 0; perfectFits = 0; seatedCount = 0; strikes = 0;
+    parties = []; selectedId = null; phone = null; nextId = 1; nameIdx = 0;
+    walkinT = 26; phoneT = 40; floaters = []; endStats = null; serviceComplete = false;
+    playSeconds = 0; statTick = 0;
+    tables = TABLE_DEFS.map(function (d, i) {
+      return { i: i, cap: d.cap, x: d.x, y: d.y, w: d.w, h: d.h, state: 'free', partyId: null, freeAt: 0 };
+    });
+    // tonight's book
+    var t = 12;
+    var sources = ['FonlyTable', 'Fesy'];
+    var si = 0;
+    while (t < 262) {
+      parties.push(makeReservation(t, sources[si++ % 2]));
+      t += 19 + Math.random() * 17;
+    }
+    saveStats(function (s) { s.plays += 1; s.lastPlayed = new Date().toISOString(); });
+  }
+  function endService(complete) {
+    state = 'over';
+    serviceComplete = complete;
+    endStats = { covers: covers, perfectFits: perfectFits, seated: seatedCount, strikes: strikes };
+    saveStats(function (s) {
+      if (covers > s.best) { s.best = covers; s.bestLabel = covers + ' covers'; }
+    });
+  }
+  function addFloater(x, y, text, color) {
+    floaters.push({ x: x, y: y, text: text, color: color || '#ffd94d', t: 0, life: 1.3 });
+  }
+  function doorList() {
+    return parties.filter(function (p) { return p.status === 'door'; })
+                  .sort(function (a, b) { return a.arrivedAt - b.arrivedAt; });
+  }
+  function seat(partyId, tableIdx) {
+    var p = null, t = tables[tableIdx];
+    parties.forEach(function (x) { if (x.id === partyId) p = x; });
+    if (!p || p.status !== 'door' || !t || t.state !== 'free') return false;
+    if (p.size > t.cap) {
+      addFloater(t.x + t.w / 2, t.y - 12, 'Too small! 🚫', '#e05656');
+      return false;
+    }
+    p.status = 'seated';
+    t.state = 'seated'; t.partyId = p.id;
+    t.freeAt = gameMin + 44 + Math.random() * 22;
+    covers += p.size; seatedCount += 1;
+    if (p.size === t.cap) {
+      perfectFits += 1;
+      addFloater(t.x + t.w / 2, t.y - 12, 'PERFECT FIT! ⭐ +' + p.size, '#ffd94d');
+    } else {
+      addFloater(t.x + t.w / 2, t.y - 12, 'Seated +' + p.size + ' covers', '#7ed492');
+    }
+    if (selectedId === p.id) selectedId = null;
+    return true;
+  }
+  function busTable(i) {
+    var t = tables[i];
+    if (t && t.state === 'dirty') { t.state = 'free'; t.partyId = null; return true; }
+    return false;
+  }
+  function forcePhone() {
+    var time = Math.min(282, gameMin + 32 + Math.random() * 40);
+    phone = { name: nextName(), size: RES_SIZES[Math.floor(Math.random() * RES_SIZES.length)],
+              time: time, source: Math.random() < 0.5 ? 'FonlyTable' : 'Fesy', until: gameMin + 16 };
+  }
+  function acceptPhone() {
+    if (!phone) return false;
+    parties.push({ id: nextId++, name: phone.name, size: phone.size, time: phone.time,
+                   source: phone.source, status: 'booked', arrivedAt: 0, maxWait: 34 });
+    parties.sort(function (a, b) { return a.time - b.time; });
+    phone = null; phoneT = 36 + Math.random() * 22;
+    return true;
+  }
+  function declinePhone() {
+    if (!phone) return false;
+    phone = null; phoneT = 36 + Math.random() * 22;
+    return true;
+  }
+  function update(dt) {
+    gameMin += dt * MIN_PER_SEC;
+    floaters = floaters.filter(function (f) { f.t += dt; return f.t < f.life; });
+    // arrivals
+    parties.forEach(function (p) {
+      if (p.status === 'booked' && gameMin >= p.time) {
+        p.status = 'door'; p.arrivedAt = gameMin;
+        addFloater(160, 120, '🔔 ' + p.name + ' party of ' + p.size, '#6ea8ff');
+      }
+    });
+    // waiting patience
+    parties.forEach(function (p) {
+      if (p.status === 'door' && gameMin - p.arrivedAt > p.maxWait) {
+        p.status = 'left';
+        if (selectedId === p.id) selectedId = null;
+        if (p.source === 'walkin') {
+          addFloater(160, 150, p.name + ' gave up waiting', '#9fb0c7');
+        } else {
+          strikes += 1;
+          addFloater(160, 150, '💔 ' + p.name + ' left — strike ' + strikes, '#e05656');
+        }
+      }
+    });
+    if (strikes >= 3) { endService(false); return; }
+    // walk-ins
+    walkinT -= dt * MIN_PER_SEC;
+    if (walkinT <= 0) {
+      parties.push({ id: nextId++, name: nextName(), size: WALK_SIZES[Math.floor(Math.random() * WALK_SIZES.length)],
+                     time: gameMin, source: 'walkin', status: 'door', arrivedAt: gameMin, maxWait: 20 });
+      walkinT = 24 + Math.random() * 12;
+    }
+    // phone
+    if (phone && gameMin > phone.until) { phone = null; phoneT = 30 + Math.random() * 20; }
+    if (!phone) {
+      phoneT -= dt * MIN_PER_SEC;
+      if (phoneT <= 0 && gameMin < 235) forcePhone();
+    }
+    // tables finish dining
+    tables.forEach(function (t) {
+      if (t.state === 'seated' && gameMin >= t.freeAt) {
+        t.state = 'dirty';
+        parties.forEach(function (p) { if (p.id === t.partyId) p.status = 'done'; });
+      }
+    });
+    if (gameMin >= SERVICE_MIN) { endService(true); return; }
+    playSeconds += dt; statTick += dt;
+    if (statTick >= 5) {
+      var add = Math.floor(playSeconds); playSeconds -= add; statTick = 0;
+      if (add > 0) saveStats(function (s) { s.seconds += add; });
+    }
+  }
+
+  /* ============================== draw ============================== */
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  var doorRowRects = []; // {id, x,y,w,h}
+  var acceptRect = null, declineRect = null;
+  function drawPanel() {
+    ctx.fillStyle = '#0d1220'; ctx.fillRect(0, 0, 308, H);
+    ctx.fillStyle = '#26334d'; ctx.fillRect(307, 0, 1, H);
+    // app header
+    ctx.fillStyle = '#131a28'; ctx.fillRect(0, 0, 308, 56);
+    ctx.font = '900 19px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ff5c5c'; ctx.fillText('🛎️ FonlyTable', 14, 21);
+    ctx.font = '600 11.5px system-ui, sans-serif'; ctx.fillStyle = '#9fb0c7';
+    ctx.fillText('HOST STAND · TONIGHT', 14, 41);
+    ctx.textAlign = 'right';
+    ctx.font = '800 17px system-ui, sans-serif'; ctx.fillStyle = '#e8edf5';
+    ctx.fillText(fmtTime(gameMin), 294, 21);
+    ctx.font = '600 11.5px system-ui, sans-serif'; ctx.fillStyle = '#9fb0c7';
+    ctx.fillText('service ends 10:00 PM', 294, 41);
+    // score strip
+    ctx.font = '700 13px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#7ed492';
+    ctx.fillText('👥 Covers: ' + covers, 14, 72);
+    ctx.fillStyle = '#ffd94d'; ctx.fillText('⭐ Perfect: ' + perfectFits, 118, 72);
+    var sx = '';
+    for (var i = 0; i < 3; i++) sx += i < strikes ? '❌' : '▫️';
+    ctx.fillStyle = '#e05656'; ctx.fillText(sx, 226, 72);
+    // the book
+    ctx.font = '800 12px system-ui, sans-serif'; ctx.fillStyle = '#5f7089';
+    ctx.fillText('📖 TONIGHT\'S BOOK', 14, 98);
+    var upcoming = parties.filter(function (p) { return p.status === 'booked'; }).slice(0, 5);
+    ctx.font = '600 12.5px system-ui, sans-serif';
+    upcoming.forEach(function (p, i) {
+      var y = 118 + i * 21;
+      ctx.fillStyle = '#e8edf5';
+      ctx.fillText(fmtTime(p.time), 14, y);
+      ctx.fillText(p.name, 92, y);
+      ctx.fillStyle = '#9fb0c7';
+      ctx.fillText('×' + p.size, 218, y);
+      ctx.fillStyle = p.source === 'Fesy' ? '#6ea8ff' : '#ff8ac2';
+      ctx.fillText(p.source === 'Fesy' ? 'Fesy' : 'Fonly', 248, y);
+    });
+    if (!upcoming.length) { ctx.fillStyle = '#5f7089'; ctx.fillText('book is clear', 14, 118); }
+    // at the door
+    var doorY = 240;
+    ctx.font = '800 12px system-ui, sans-serif'; ctx.fillStyle = '#5f7089';
+    ctx.fillText('🚪 AT THE DOOR — TAP TO SELECT', 14, doorY);
+    doorRowRects = [];
+    var door = doorList();
+    door.slice(0, 6).forEach(function (p, i) {
+      var y = doorY + 14 + i * 44, h = 38;
+      var sel = p.id === selectedId;
+      ctx.fillStyle = sel ? 'rgba(255,217,77,.16)' : 'rgba(255,255,255,.04)';
+      ctx.strokeStyle = sel ? '#ffd94d' : '#26334d'; ctx.lineWidth = sel ? 2 : 1;
+      rr(10, y, 288, h, 9); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e8edf5'; ctx.font = '700 13.5px system-ui, sans-serif'; ctx.textAlign = 'left';
+      ctx.fillText(p.name + ' · party of ' + p.size, 20, y + 13);
+      ctx.font = '600 10.5px system-ui, sans-serif';
+      ctx.fillStyle = p.source === 'walkin' ? '#9fb0c7' : (p.source === 'Fesy' ? '#6ea8ff' : '#ff8ac2');
+      ctx.fillText(p.source === 'walkin' ? 'WALK-IN' : ('RES · ' + p.source.toUpperCase()), 20, y + 28);
+      // patience
+      var waited = gameMin - p.arrivedAt, frac = Math.max(0, 1 - waited / p.maxWait);
+      ctx.fillStyle = 'rgba(255,255,255,.12)'; rr(196, y + 22, 92, 6, 3); ctx.fill();
+      ctx.fillStyle = frac > 0.5 ? '#7ed492' : (frac > 0.25 ? '#ffd94d' : '#e05656');
+      if (frac > 0) { rr(196, y + 22, 92 * frac, 6, 3); ctx.fill(); }
+      doorRowRects.push({ id: p.id, x: 10, y: y, w: 288, h: h });
+    });
+    if (!door.length) {
+      ctx.fillStyle = '#5f7089'; ctx.font = '600 12.5px system-ui, sans-serif';
+      ctx.fillText('door is clear — watch the book', 14, doorY + 32);
+    }
+    // phone
+    acceptRect = null; declineRect = null;
+    if (phone) {
+      var py = 478;
+      ctx.fillStyle = 'rgba(110,168,255,.13)'; ctx.strokeStyle = '#6ea8ff'; ctx.lineWidth = 1.5;
+      rr(10, py, 288, 54, 10); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#e8edf5'; ctx.font = '700 12.5px system-ui, sans-serif';
+      ctx.fillText('📞 ' + phone.name + ' · ' + phone.size + ' · ' + fmtTime(phone.time), 20, py + 15);
+      ctx.font = '600 10.5px system-ui, sans-serif'; ctx.fillStyle = '#9fb0c7';
+      ctx.fillText('via ' + phone.source + ' — add to the book?', 20, py + 29);
+      ctx.fillStyle = '#2e7d46'; rr(196, py + 8, 44, 20, 6); ctx.fill();
+      ctx.fillStyle = '#e05656'; rr(246, py + 8, 44, 20, 6); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = '800 10.5px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('ADD', 218, py + 19);
+      ctx.fillText('NO', 268, py + 19);
+      ctx.textAlign = 'left';
+      acceptRect = { x: 196, y: py + 8, w: 44, h: 20 };
+      declineRect = { x: 246, y: py + 8, w: 44, h: 20 };
+    }
+  }
+  function drawFloor() {
+    ctx.fillStyle = '#100d16'; ctx.fillRect(308, 0, W - 308, H);
+    ctx.fillStyle = 'rgba(255,255,255,0.025)';
+    for (var x = 308; x < W; x += 54) for (var y = 0; y < H; y += 54) {
+      if (((x + y) / 54) % 2 === 0) ctx.fillRect(x, y, 54, 54);
+    }
+    ctx.font = '800 12px system-ui, sans-serif'; ctx.fillStyle = '#5f7089'; ctx.textAlign = 'left';
+    ctx.fillText('THE FLOOR', 330, 76);
+    tables.forEach(function (t) {
+      var col = t.state === 'free' ? '#2e7d46' : (t.state === 'seated' ? '#7c5cff' : '#8a6d2f');
+      ctx.fillStyle = col + '33'; ctx.strokeStyle = col; ctx.lineWidth = 2;
+      rr(t.x, t.y, t.w, t.h, 14); ctx.fill(); ctx.stroke();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#e8edf5'; ctx.font = '800 15px system-ui, sans-serif';
+      ctx.fillText(t.cap + '-TOP', t.x + t.w / 2, t.y + t.h / 2 - 10);
+      ctx.font = '600 11.5px system-ui, sans-serif'; ctx.fillStyle = '#9fb0c7';
+      if (t.state === 'free') ctx.fillText('free', t.x + t.w / 2, t.y + t.h / 2 + 12);
+      else if (t.state === 'dirty') { ctx.fillStyle = '#ffd94d'; ctx.fillText('🍽️ BUS ME', t.x + t.w / 2, t.y + t.h / 2 + 12); }
+      else {
+        var p = null;
+        parties.forEach(function (x) { if (x.id === t.partyId) p = x; });
+        var left = Math.max(0, Math.ceil(t.freeAt - gameMin));
+        ctx.fillText((p ? p.name + ' ×' + p.size : '') + ' · ' + left + 'm', t.x + t.w / 2, t.y + t.h / 2 + 12);
+      }
+    });
+    // bar / host stand deco
+    ctx.fillStyle = '#1b1426'; rr(356, 420, 508, 62, 12); ctx.fill();
+    ctx.strokeStyle = '#26334d'; ctx.lineWidth = 1; rr(356, 420, 508, 62, 12); ctx.stroke();
+    ctx.fillStyle = '#5f7089'; ctx.font = '700 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('🛎️  HOST STAND', 610, 452);
+    ctx.textAlign = 'left';
+  }
+  function drawFloaters() {
+    ctx.textAlign = 'center'; ctx.font = '800 15.5px system-ui, sans-serif';
+    floaters.forEach(function (f) {
+      ctx.globalAlpha = Math.max(0, 1 - f.t / f.life);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y - f.t * 26);
+    });
+    ctx.globalAlpha = 1;
+  }
+  function drawButton(x, y, w, h, label, fill) {
+    ctx.fillStyle = fill; rr(x, y, w, h, 12); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '800 19px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + w / 2, y + h / 2 + 1);
+    return { x: x, y: y, w: w, h: h };
+  }
+  var menuBtn = null, againBtn = null;
+  function drawMenu() {
+    ctx.fillStyle = '#0b0f17'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.font = '900 50px system-ui, sans-serif';
+    ctx.shadowColor = 'rgba(255,92,92,.85)'; ctx.shadowBlur = 20;
+    ctx.fillStyle = '#ff5c5c'; ctx.fillText('FONLYTABLE', W / 2, 138);
+    ctx.shadowBlur = 0;
+    ctx.font = '600 16.5px system-ui, sans-serif'; ctx.fillStyle = '#e8edf5';
+    ctx.fillText('Friday night. You are the host stand.', W / 2, 186);
+    ctx.font = '400 15px system-ui, sans-serif'; ctx.fillStyle = '#9fb0c7';
+    ctx.fillText('Reservations land on FonlyTable and Fesy — parties show up at the door,', W / 2, 222);
+    ctx.fillText('and the phone keeps ringing with new bookings.', W / 2, 246);
+    ctx.fillText('Seat each party at a table that fits — exact fits earn ⭐ perfects.', W / 2, 270);
+    ctx.fillText('Keep reservations waiting too long and they walk: three strikes ends service.', W / 2, 294);
+    ctx.fillText('Bus the dirty tables. Survive to 10 PM with the most covers.', W / 2, 318);
+    menuBtn = drawButton(W / 2 - 120, 348, 240, 54, 'START SERVICE', '#7c5cff');
+    var all = loadStats(), s = all[GAME_ID];
+    if (s && s.best > 0) {
+      ctx.fillStyle = '#ffd94d'; ctx.font = '700 14.5px system-ui, sans-serif';
+      ctx.fillText('🏆 Best service: ' + s.best + ' covers', W / 2, 436);
+    }
+  }
+  function drawOver() {
+    ctx.fillStyle = '#0b0f17'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center';
+    ctx.font = '900 42px system-ui, sans-serif'; ctx.fillStyle = '#ff5c5c';
+    ctx.shadowColor = 'rgba(255,92,92,.8)'; ctx.shadowBlur = 16;
+    ctx.fillText(serviceComplete ? 'SERVICE COMPLETE 🎉' : 'SERVICE OVER', W / 2, 148);
+    ctx.shadowBlur = 0;
+    if (endStats) {
+      ctx.font = '700 21px system-ui, sans-serif'; ctx.fillStyle = '#e8edf5';
+      ctx.fillText('👥 Covers seated: ' + endStats.covers, W / 2, 206);
+      ctx.font = '600 16.5px system-ui, sans-serif'; ctx.fillStyle = '#9fb0c7';
+      ctx.fillText('🪑 Parties seated: ' + endStats.seated, W / 2, 240);
+      ctx.fillText('⭐ Perfect fits: ' + endStats.perfectFits, W / 2, 268);
+      ctx.fillText('❌ Strikes: ' + endStats.strikes, W / 2, 296);
+    }
+    againBtn = drawButton(W / 2 - 120, 330, 240, 54, 'NEXT SERVICE', '#7c5cff');
+  }
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    if (state === 'menu') { drawMenu(); return; }
+    if (state === 'over') { drawOver(); return; }
+    drawFloor();
+    drawPanel();
+    drawFloaters();
+  }
+
+  /* ============================== loop ============================== */
+  var lastTs = 0;
+  function frame(ts) {
+    var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0);
+    lastTs = ts;
+    if (state === 'playing') update(dt);
+    draw();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* ============================== input ============================== */
+  function toGame(ev) {
+    var rect = canvas.getBoundingClientRect();
+    var cx = (ev.touches && ev.touches[0]) ? ev.touches[0].clientX : ev.clientX;
+    var cy = (ev.touches && ev.touches[0]) ? ev.touches[0].clientY : ev.clientY;
+    return { x: (cx - rect.left) * (W / rect.width), y: (cy - rect.top) * (H / rect.height) };
+  }
+  function inRect(x, y, r) { return r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h; }
+  function onTap(x, y) {
+    if (state === 'menu') { if (inRect(x, y, menuBtn)) startService(); return; }
+    if (state === 'over') { if (inRect(x, y, againBtn)) startService(); return; }
+    if (inRect(x, y, acceptRect)) { acceptPhone(); return; }
+    if (inRect(x, y, declineRect)) { declinePhone(); return; }
+    for (var i = 0; i < doorRowRects.length; i++) {
+      if (inRect(x, y, doorRowRects[i])) { selectedId = doorRowRects[i].id; return; }
+    }
+    for (var j = 0; j < tables.length; j++) {
+      var t = tables[j];
+      if (x >= t.x && x <= t.x + t.w && y >= t.y && y <= t.y + t.h) {
+        if (t.state === 'dirty') busTable(j);
+        else if (selectedId !== null) seat(selectedId, j);
+        return;
+      }
+    }
+  }
+  canvas.addEventListener('pointerdown', function (ev) { var p = toGame(ev); onTap(p.x, p.y); });
+  canvas.addEventListener('pointermove', function (ev) { pointer = toGame(ev); });
+  window.addEventListener('keydown', function (ev) {
+    if (ev.code === 'Space') { ev.preventDefault(); if (state !== 'playing') startService(); }
+  });
+
+  /* ============================== test hooks ============================== */
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      fmtTime: fmtTime,
+      startService: startService, update: update,
+      seat: seat, busTable: busTable, forcePhone: forcePhone,
+      acceptPhone: acceptPhone, declinePhone: declinePhone, doorList: doorList,
+      state: function () {
+        return { state: state, gameMin: gameMin, covers: covers, perfectFits: perfectFits,
+                 seated: seatedCount, strikes: strikes, parties: parties, tables: tables,
+                 phone: phone, selectedId: selectedId, serviceComplete: serviceComplete };
+      },
+      select: function (id) { selectedId = id; }
+    };
+  }
+})();
+</script>
+</body>
+</html>
