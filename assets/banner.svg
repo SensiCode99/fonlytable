@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-label="Windrift Deck">
+<defs><linearGradient id="banner-bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#151b2c"/><stop offset="1" stop-color="#0b0f17"/></linearGradient><linearGradient id="banner-fade" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0b0f17"/><stop offset="1" stop-color="#0b0f17" stop-opacity="0"/></linearGradient></defs>
+<rect width="1280" height="400" fill="url(#banner-bg)"/>
+<svg x="672" y="0" width="608" height="400" viewBox="0 0 340 230" preserveAspectRatio="xMidYMid slice">
+<defs>
+<linearGradient id="fonlytable-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#28346e"/><stop offset=".45" stop-color="#c94f6d"/><stop offset=".78" stop-color="#ff9a5c"/><stop offset="1" stop-color="#ffd166"/></linearGradient>
+<linearGradient id="fonlytable-sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b9aaa"/><stop offset="1" stop-color="#07566b"/></linearGradient>
+<linearGradient id="fonlytable-deck" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b96a43"/><stop offset="1" stop-color="#5d2d1d"/></linearGradient>
+<linearGradient id="fonlytable-umb" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff3d6"/><stop offset=".5" stop-color="#ff6b5e"/><stop offset="1" stop-color="#fff3d6"/></linearGradient>
+<radialGradient id="fonlytable-sun"><stop offset="0" stop-color="#fff3a6"/><stop offset="1" stop-color="#ff8c42"/></radialGradient>
+</defs>
+<rect width="340" height="230" fill="url(#fonlytable-sky)"/>
+<circle cx="252" cy="92" r="38" fill="url(#fonlytable-sun)" stroke="#6b2436" stroke-width="4"/>
+<g fill="#3a2a63" opacity=".85"><ellipse cx="58" cy="42" rx="46" ry="11"/><ellipse cx="292" cy="34" rx="52" ry="10"/><ellipse cx="150" cy="62" rx="38" ry="8"/></g>
+<g stroke="#24173d" stroke-width="3" stroke-linecap="round" fill="none"><path d="M64 74q8-8 16 0q8-8 16 0M292 68q7-7 14 0q7-7 14 0"/></g>
+<path d="M0 104h340v38H0z" fill="url(#fonlytable-sea)"/>
+<g stroke="#bdf3ee" stroke-width="3.5" stroke-linecap="round" fill="none"><path d="M8 116q18-7 36 0t36 0M196 122q18-7 36 0t36 0t36 0M42 134q18-7 36 0t36 0M232 110h42"/></g>
+<path d="M238 104h28l-6 36h-16z" fill="#ffd166" opacity=".75"/>
+<path d="M0 136q70-10 150 0t190-2v16H0z" fill="#f2cf9b" stroke="#7a4a25" stroke-width="3"/>
+<!-- rooftop -->
+<path d="M0 230l28-82h284l28 82z" fill="url(#fonlytable-deck)" stroke="#2d140d" stroke-width="4"/>
+<g stroke="#3a1b10" stroke-width="3"><path d="M20 184h300M8 208h324M70 150l-18 80M130 150l-6 80M196 150l4 80M262 150l18 80"/></g>
+<g stroke="#1d2c35" stroke-width="4" stroke-linecap="round"><path d="M24 150h292M30 132h280"/><path d="M48 132v20M92 132v20M136 132v20M180 132v20M224 132v20M268 132v20M304 132v20"/></g>
+<!-- poles and string lights -->
+<g stroke="#24131c" stroke-width="4" stroke-linecap="round"><path d="M22 166V48M318 166V48M170 154V66"/></g>
+<g fill="none" stroke="#24131c" stroke-width="3"><path d="M22 50q74 34 148 18M170 68q74 16 148-18M22 78q74 28 148 12M170 90q74 14 148-14"/></g>
+<g stroke="#6b3205" stroke-width="2">
+<g fill="#ffd166"><circle cx="58" cy="66" r="6"/><circle cx="96" cy="73" r="6"/><circle cx="134" cy="72" r="6"/><circle cx="206" cy="76" r="6"/><circle cx="246" cy="72" r="6"/><circle cx="284" cy="62" r="6"/></g>
+<g fill="#7ef0df"><circle cx="76" cy="70" r="5"/><circle cx="116" cy="74" r="5"/><circle cx="226" cy="76" r="5"/><circle cx="266" cy="68" r="5"/><circle cx="62" cy="92" r="5"/><circle cx="280" cy="86" r="5"/></g>
+</g>
+<!-- band silhouette right -->
+<g fill="#1d1836" stroke="#100c24" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M248 174h76l8 12h-90z" fill="#33204a"/>
+<circle cx="268" cy="126" r="10"/><path d="M258 136h20l5 38h-12l-3-24-5 24h-12z"/>
+<path d="M252 148l34-12 6 8-32 16z"/><ellipse cx="260" cy="154" rx="15" ry="11" transform="rotate(-22 260 154)" fill="#6b3418"/>
+<circle cx="306" cy="122" r="10"/><path d="M296 132h20l4 42h-11l-4-25-5 25h-11z"/>
+<path d="M300 140l-14-16M286 108v34" fill="none"/><circle cx="286" cy="104" r="6" fill="#d7dde2"/>
+<ellipse cx="322" cy="158" rx="16" ry="7" fill="#d9a441"/><path d="M322 158v18"/>
+</g>
+<g fill="#ffd166"><path d="M238 104v-18l14-4v6l-9 3v13z"/><circle cx="234" cy="106" r="5"/><path d="M322 92v-16l12-3v5l-7 3v11z"/><circle cx="318" cy="94" r="4.5"/></g>
+<!-- umbrella tables -->
+<g stroke="#2d140d" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+<path d="M150 178v-54" /><path d="M102 132q48-34 96 0-16 8-24-2-12 10-24 0-12 10-24 0-8 10-24 2z" fill="url(#fonlytable-umb)"/>
+<ellipse cx="150" cy="182" rx="38" ry="10" fill="#fff7e8"/><path d="M122 186l-6 24h68l-6-24z" fill="#126b6b"/>
+<circle cx="122" cy="166" r="9" fill="#e8a06d"/><path d="M110 176q12-10 24 0l4 24h-32z" fill="#28346e"/>
+<circle cx="180" cy="166" r="9" fill="#8a5632"/><path d="M168 176q12-10 24 0l5 24h-34z" fill="#c94f6d"/>
+<g fill="#ffd166"><path d="M140 168h10l-2 10h-6zM160 168h10l-2 10h-6z"/></g>
+</g>
+<!-- host stand hero left -->
+<g stroke="#20100a" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+<path d="M38 150h78l8 70H30z" fill="#07566b"/>
+<path d="M30 138h94l8 16H24z" fill="#0e7c86"/>
+<path d="M48 168h58v38H48z" fill="#0b3d4a"/>
+<path d="M77 176l4 8 9 1-7 6 2 9-8-5-8 5 2-9-7-6 9-1z" fill="#ffd166"/>
+<!-- open reservation book -->
+<path d="M42 132q18-10 35 0v18q-17-9-35 0zM112 132q-18-10-35 0v18q17-9 35 0z" fill="#fff7e8"/>
+<g stroke="#1b9aaa" stroke-width="3"><path d="M50 134h18M50 142h14M86 134h18M86 142h12"/></g>
+<g fill="#ff6b5e" stroke="none"><circle cx="70" cy="134" r="3"/><circle cx="70" cy="142" r="3"/><circle cx="106" cy="134" r="3"/></g>
+<!-- host -->
+<circle cx="78" cy="88" r="15" fill="#c97b4a"/>
+<path d="M62 86q2-22 18-20 17 2 15 22-8-8-17-8t-16 6z" fill="#20131c"/>
+<circle cx="72" cy="90" r="2.4" fill="#20131c" stroke="none"/><circle cx="85" cy="90" r="2.4" fill="#20131c" stroke="none"/>
+<path d="M72 99q7 6 14 0" fill="none" stroke-width="3"/>
+<path d="M58 140l5-34q15-10 32 0l6 34z" fill="#ff6b5e"/>
+<path d="M70 104l9 14 9-14-4 36H74z" fill="#fff7e8"/>
+<path d="M96 112q24-6 30-24" fill="none" stroke="#c97b4a" stroke-width="10"/>
+<path d="M60 112q-16 10-10 26" fill="none" stroke="#c97b4a" stroke-width="10"/>
+<!-- tablet in hand -->
+<g transform="rotate(-12 34 140)"><rect x="18" y="122" width="32" height="40" rx="5" fill="#17211d"/><rect x="23" y="128" width="22" height="27" rx="3" fill="#7ef0df" stroke="none"/><path d="M27 136h14M27 143h10M27 150h13" stroke="#07566b" stroke-width="3"/></g>
+</g>
+<!-- arriving guests -->
+<g stroke="#20100a" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round">
+<circle cx="214" cy="188" r="9" fill="#e8a06d"/><path d="M202 230l4-32q9-7 18 0l5 32z" fill="#ffd166"/><path d="M204 204l-16 8" fill="none" stroke="#e8a06d" stroke-width="7"/>
+<circle cx="238" cy="192" r="8" fill="#6b3d22"/><path d="M228 230l3-30q8-6 16 0l4 30z" fill="#126b6b"/>
+</g>
+</svg>
+<rect x="620" width="150" height="400" fill="url(#banner-fade)"/>
+<rect x="64" y="58" width="46" height="6" rx="3" fill="#ffb35c"/>
+<text x="64" y="96" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="19" font-weight="700" letter-spacing="5" fill="#ffb35c">SENSICODE99 GAMES</text>
+<text x="64" y="172" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="72" font-weight="800" fill="#f4f6fb" letter-spacing="-1">Windrift</text><text x="64" y="246" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="72" font-weight="800" fill="#f4f6fb" letter-spacing="-1">Deck</text>
+<text x="64" y="322" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="24" fill="#9fb0c7">Golden hour. Ten tables. Full book.</text>
+<text x="64" y="362" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="15" font-weight="600" letter-spacing="1.5" fill="#5f7089">FREE IN YOUR BROWSER · MOBILE READY · OPEN SOURCE</text>
+</svg>

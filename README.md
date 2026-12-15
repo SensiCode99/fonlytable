@@ -1,3 +1,7 @@
+![Windrift Deck](assets/banner.svg)
+
+**▶ [Play free](https://games.sensicode99.com/fonlytable/)** · 📱 Mobile ready · [All SensiCode99 games](https://games.sensicode99.com)
+
 # 🌅 Windrift Deck
 
 A host-stand game on a rooftop deck over the beach. Golden hour, string
