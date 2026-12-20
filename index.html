@@ -88,7 +88,7 @@
   <canvas id="game" width="960" height="540" aria-label="Windrift Deck host stand game"></canvas>
   <p class="hint">Tap a party at the door to select it, then tap a free table that fits — they walk the deck to their seats.<br>
   Solo guests can be offered a stool at the bar (top right) — but it's a coin flip: half say "no thank you" and walk out.<br>
-  Exact-size tables are perfect fits. Bus dirty tables with a tap. Don't keep Resy bookings waiting.</p>
+  Exact-size tables are perfect fits. Bus dirty tables with a tap. Don't keep Resy bookings waiting. ⏸ button or P pauses.</p>
 </div>
 
 <footer>
@@ -694,6 +694,7 @@
   var parties = []; // {id,name,size,time,source,status,arrivedAt,maxWait}
   var tables = []; // {i,cap,x,y,w,h,state,partyId,freeAt}
   var barStools = []; // {i,cx,cy,state,partyId,freeAt} — state: free | seated (a stool never goes dirty; the bartender wipes it)
+  var paused = false;
   var selectedId = null;
   var covers = 0, perfectFits = 0, seatedCount = 0, strikes = 0;
   var walkinT = 12, phoneT = 30;
@@ -777,6 +778,7 @@
       barStools.push({ i: bi, cx: Math.round(BAR.x + BAR.w * (bi + 0.5) / BAR.stools), cy: 230,
                        state: 'free', partyId: null, freeAt: 0 });
     }
+    paused = false;
     // tonight's book — every reservation comes through Resy now
     var t = 12;
     while (t < 262) {
@@ -1155,6 +1157,7 @@
     });
     ctx.textAlign = 'left';
   }
+  var pauseRect = null;
   function drawBar() {
     var bx = BAR.x, by = BAR.y;
     // when a solo is selected, the bar glows gold — it's a legal move
@@ -1272,6 +1275,14 @@
     ctx.fillStyle = '#ffd98a'; ctx.font = '700 10.5px system-ui, sans-serif';
     ctx.fillText('⬆ ENTRANCE', 372, 514);
     ctx.textAlign = 'left';
+    // pause button, top-right over the sky
+    ctx.fillStyle = 'rgba(13,18,32,.82)'; ctx.strokeStyle = '#26334d'; ctx.lineWidth = 1;
+    rr(912, 8, 40, 32, 9); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e8edf5'; ctx.font = '800 14px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('⏸', 932, 25);
+    ctx.textAlign = 'left';
+    pauseRect = { x: 912, y: 8, w: 40, h: 32 };
   }
   function drawFloaters() {
     ctx.textAlign = 'center'; ctx.font = '800 15.5px system-ui, sans-serif';
@@ -1339,6 +1350,20 @@
     }
     againBtn = drawButton(W / 2 - 120, 330, 240, 54, 'NEXT SERVICE', '#7c5cff');
   }
+  var resumeRect = null;
+  function drawPaused() {
+    ctx.fillStyle = 'rgba(5,8,14,.62)'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 40px system-ui, sans-serif';
+    ctx.shadowColor = 'rgba(255,150,80,.8)'; ctx.shadowBlur = 16;
+    ctx.fillStyle = '#ffb35c';
+    ctx.fillText('⏸ PAUSED', W / 2, 208);
+    ctx.shadowBlur = 0;
+    ctx.font = '600 15px system-ui, sans-serif'; ctx.fillStyle = '#9fb0c7';
+    ctx.fillText('Service is frozen — patience, timers and tables are holding.', W / 2, 248);
+    resumeRect = drawButton(W / 2 - 110, 282, 220, 50, '▶ RESUME', '#2e7d46');
+    ctx.textAlign = 'left';
+  }
   function draw() {
     ctx.clearRect(0, 0, W, H);
     if (state === 'menu') { drawMenu(); return; }
@@ -1346,6 +1371,7 @@
     drawFloor();
     drawPanel();
     drawFloaters();
+    if (paused) drawPaused();
   }
 
   /* ============================== loop ============================== */
@@ -1354,7 +1380,7 @@
     var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0);
     lastTs = ts;
     animT += dt;
-    if (state === 'playing') update(dt);
+    if (state === 'playing' && !paused) update(dt);
     draw();
     requestAnimationFrame(frame);
   }
@@ -1371,6 +1397,11 @@
   function onTap(x, y) {
     if (state === 'menu') { if (inRect(x, y, menuBtn)) { AU.click(); startService(); } return; }
     if (state === 'over') { if (inRect(x, y, againBtn)) { AU.click(); startService(); } return; }
+    if (paused) {
+      if (inRect(x, y, resumeRect) || inRect(x, y, pauseRect)) { paused = false; AU.click(); }
+      return;
+    }
+    if (inRect(x, y, pauseRect)) { paused = true; AU.click(); return; }
     if (inRect(x, y, acceptRect)) { acceptPhone(); return; }
     if (inRect(x, y, declineRect)) { declinePhone(); return; }
     for (var i = 0; i < doorRowRects.length; i++) {
@@ -1393,6 +1424,11 @@
   canvas.addEventListener('pointermove', function (ev) { pointer = toGame(ev); });
   window.addEventListener('keydown', function (ev) {
     if (ev.code === 'Space') { ev.preventDefault(); if (state !== 'playing') startService(); }
+    if ((ev.code === 'KeyP' || ev.code === 'Escape') && state === 'playing') paused = !paused;
+  });
+  window.addEventListener('blur', function () { if (state === 'playing') paused = true; });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && state === 'playing') paused = true;
   });
 
   /* ============================== test hooks ============================== */
@@ -1400,13 +1436,14 @@
     module.exports = {
       fmtTime: fmtTime,
       startService: startService, update: update,
-      seat: seat, busTable: busTable, forcePhone: forcePhone, spawnWalkin: spawnWalkin,
-      seatAtBar: seatAtBar,
+      seat: seat, busTable: busTable, forcePhone: forcePhone,
+      seatAtBar: seatAtBar, spawnWalkin: spawnWalkin,
       acceptPhone: acceptPhone, declinePhone: declinePhone, doorList: doorList,
+      setPaused: function (v) { if (state === 'playing') paused = !!v; },
       state: function () {
         return { state: state, gameMin: gameMin, covers: covers, perfectFits: perfectFits,
                  seated: seatedCount, strikes: strikes, parties: parties, tables: tables,
-                 bar: BAR, barStools: barStools,
+                 bar: BAR, barStools: barStools, paused: paused,
                  phone: phone, selectedId: selectedId, serviceComplete: serviceComplete, figures: figures.length };
       },
       select: function (id) { selectedId = id; }
