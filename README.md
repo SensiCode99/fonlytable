@@ -30,6 +30,18 @@ every party at one of your **ten tables** before they give up and walk.
   **NO** to decline. Guests will tell you they booked on Resy.
 - **Walk-ins** seat the same way, but if they give up waiting they just
   leave — no penalty.
+- **The bar:** four stools along the top right of the deck, for
+  **parties of 1 only**. Select a solo at the door and tap the bar to
+  offer them a stool — but it's a **coin flip**: half the time they sit
+  (an exact fit, ⭐ +1 cover), half the time they say *"no thank you"*
+  and **walk out on the spot**. Solos only ever arrive as walk-ins, so a
+  refusal never costs a strike — you just lose the guest. A seated solo
+  stays a little shorter than a table party, and the stool frees itself
+  when they leave — **no bussing at the bar**, the bartender wipes it.
+  Solos can still take a regular table instead, the safe play.
+- **Pause:** the ⏸ button (top right), **P** or **Esc** freezes service
+  exactly — clock, patience and dining timers all hold. The game also
+  auto-pauses when the tab loses focus.
 - **Strikes:** a Resy party that waits too long walks out and costs a
   strike. **Three strikes ends service early.**
 - **Bussing:** when a party finishes, its table goes dirty (🍽️ BUS ME).
@@ -43,7 +55,9 @@ every party at one of your **ten tables** before they give up and walk.
 | --- | --- | --- |
 | Select a party | Click its row in the door list | Tap its row |
 | Seat the party | Click a free table that fits | Tap a free table |
+| Offer a solo the bar | Click the bar (top right) with a party of 1 selected | Tap the bar with a party of 1 selected |
 | Bus a dirty table | Click the table | Tap the table |
+| Pause / resume | **P** / **Esc**, or the ⏸ button | ⏸ button |
 | Accept / decline a Resy booking | Click **ADD** / **NO** | Tap **ADD** / **NO** |
 | Start / next service | Click the button, or **Space** | Tap the button |
 | Mute / unmute the band | **M** key, or the 🔊 button | 🔊 button |

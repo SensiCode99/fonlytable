@@ -87,7 +87,8 @@
 <div id="wrap">
   <canvas id="game" width="960" height="540" aria-label="Windrift Deck host stand game"></canvas>
   <p class="hint">Tap a party at the door to select it, then tap a free table that fits — they walk the deck to their seats.<br>
-  Exact-size tables are perfect fits. Bus dirty tables with a tap. Don't keep Resy bookings waiting.</p>
+  Solo guests can be offered a stool at the bar (top right) — but it's a coin flip: half say "no thank you" and walk out.<br>
+  Exact-size tables are perfect fits. Bus dirty tables with a tap. Don't keep Resy bookings waiting. ⏸ button or P pauses.</p>
 </div>
 
 <footer>
@@ -110,20 +111,26 @@
   var WALK_LINES = ['Walk-in — heard the band upstairs', 'Walk-in — beach day, deck night',
                     'Walk-in — followed the string lights'];
   // floor plan: x, y, w, h in the floor area (panel ends at x=308)
-  // the deck: stage top-left, host stand + entrance bottom-left,
-  // ten tables spread over the boards (caps 2,2,2,4,4,4,6,6,8,8)
+  // the deck: stage top-left, THE BAR along the top right, host stand +
+  // entrance bottom-left, ten tables spread over the boards
+  // (caps 2,2,2,4,4,4,6,6,8,8 — the two top-right 4-tops moved down a row
+  // and one 8-top moved to the bottom row to make room for the bar)
   var TABLE_DEFS = [
     { cap: 2, x: 545, y: 168, w: 64, h: 64 },
     { cap: 2, x: 625, y: 168, w: 64, h: 64 },
-    { cap: 4, x: 705, y: 162, w: 88, h: 76 },
-    { cap: 4, x: 810, y: 162, w: 88, h: 76 },
     { cap: 4, x: 340, y: 262, w: 88, h: 76 },
     { cap: 6, x: 450, y: 258, w: 118, h: 82 },
     { cap: 6, x: 590, y: 258, w: 118, h: 82 },
-    { cap: 8, x: 730, y: 254, w: 140, h: 88 },
+    { cap: 4, x: 730, y: 262, w: 88, h: 76 },
+    { cap: 4, x: 830, y: 262, w: 88, h: 76 },
+    { cap: 8, x: 730, y: 376, w: 140, h: 88 },
     { cap: 2, x: 450, y: 392, w: 64, h: 64 },
     { cap: 8, x: 560, y: 376, w: 140, h: 88 }
   ];
+  // the bar: counter along the top right of the deck, stools on the
+  // boards in front of it. Solos only — and offering a solo the bar is
+  // a coin flip (see seatAtBar).
+  var BAR = { x: 704, y: 170, w: 236, h: 42, stools: 4 };
   var SERVICE_MIN = 300; // 5:00 PM -> 10:00 PM
   var MIN_PER_SEC = 2;   // 1 real second = 2 game minutes
 
@@ -686,6 +693,8 @@
   var gameMin = 0; // minutes since 5:00 PM
   var parties = []; // {id,name,size,time,source,status,arrivedAt,maxWait}
   var tables = []; // {i,cap,x,y,w,h,state,partyId,freeAt}
+  var barStools = []; // {i,cx,cy,state,partyId,freeAt} — state: free | seated (a stool never goes dirty; the bartender wipes it)
+  var paused = false;
   var selectedId = null;
   var covers = 0, perfectFits = 0, seatedCount = 0, strikes = 0;
   var walkinT = 12, phoneT = 30;
@@ -764,6 +773,12 @@
     tables = TABLE_DEFS.map(function (d, i) {
       return { i: i, cap: d.cap, x: d.x, y: d.y, w: d.w, h: d.h, state: 'free', partyId: null, freeAt: 0 };
     });
+    barStools = [];
+    for (var bi = 0; bi < BAR.stools; bi++) {
+      barStools.push({ i: bi, cx: Math.round(BAR.x + BAR.w * (bi + 0.5) / BAR.stools), cy: 230,
+                       state: 'free', partyId: null, freeAt: 0 });
+    }
+    paused = false;
     // tonight's book — every reservation comes through Resy now
     var t = 12;
     while (t < 262) {
@@ -821,6 +836,61 @@
     if (t && t.state === 'dirty') { t.state = 'free'; t.partyId = null; return true; }
     return false;
   }
+  function spawnWalkin(size) {
+    var wp = { id: nextId++, name: nextName(),
+               size: size || WALK_SIZES[Math.floor(Math.random() * WALK_SIZES.length)],
+               time: gameMin, source: 'walkin', status: 'door', arrivedAt: gameMin, maxWait: 20,
+               line: WALK_LINES[Math.floor(Math.random() * WALK_LINES.length)] };
+    parties.push(wp);
+    addFigure(wp);
+    addFloater(160, 120, '🚶 ' + wp.name + ' walked in · party of ' + wp.size, '#9fb0c7');
+    return wp;
+  }
+  /* Offer a party of 1 a stool at the bar. It's a gamble: half the time
+     they happily sit, half the time they say "no thank you" and walk out
+     on the spot (the party is lost — solos only ever arrive as walk-ins,
+     so a refusal never costs a strike). A seated solo stays for a shorter
+     sit than a table party and the stool frees itself when they leave —
+     no bussing, the bartender wipes it down.
+     Returns true (seated), 'refused' (walked out), or false (not a solo,
+     no stool free, or party not at the door). */
+  function seatAtBar(partyId) {
+    var p = null;
+    parties.forEach(function (x) { if (x.id === partyId) p = x; });
+    if (!p || p.status !== 'door') return false;
+    if (p.size !== 1) {
+      addFloater(BAR.x + BAR.w / 2, BAR.y - 12, 'The bar is solos only 🍸', '#e05656');
+      AU.wrong();
+      return false;
+    }
+    var s = null;
+    barStools.forEach(function (x) { if (!s && x.state === 'free') s = x; });
+    if (!s) {
+      addFloater(BAR.x + BAR.w / 2, BAR.y - 12, 'The bar is full 🍸', '#e05656');
+      AU.wrong();
+      return false;
+    }
+    if (Math.random() < 0.5) {
+      p.status = 'left';
+      figExit(figFor(p.id));
+      if (selectedId === p.id) selectedId = null;
+      addFloater(170, 120, '💬 ' + p.name + ': "No thank you!"', '#ffd94d');
+      addFloater(170, 148, '🚶 ' + p.name + ' walked out', '#9fb0c7');
+      AU.walkOut();
+      return 'refused';
+    }
+    p.status = 'seated'; p.atBar = true;
+    s.state = 'seated'; s.partyId = p.id;
+    s.freeAt = gameMin + 30 + Math.random() * 12;
+    var sf = figFor(p.id);
+    if (sf) { sf.mode = 'toTable'; sf.tx = s.cx; sf.ty = 256; }
+    covers += 1; seatedCount += 1;
+    perfectFits += 1; // a stool is an exact fit for a solo
+    addFloater(s.cx, s.cy - 26, '🍸 PERFECT FIT! ⭐ +1', '#ffd94d');
+    AU.seated(true);
+    if (selectedId === p.id) selectedId = null;
+    return true;
+  }
   function forcePhone() {
     var time = Math.min(282, gameMin + 32 + Math.random() * 40);
     phone = { name: nextName(), size: RES_SIZES[Math.floor(Math.random() * RES_SIZES.length)],
@@ -876,12 +946,7 @@
     // walk-ins
     walkinT -= dt * MIN_PER_SEC;
     if (walkinT <= 0) {
-      var wp = { id: nextId++, name: nextName(), size: WALK_SIZES[Math.floor(Math.random() * WALK_SIZES.length)],
-                 time: gameMin, source: 'walkin', status: 'door', arrivedAt: gameMin, maxWait: 20,
-                 line: WALK_LINES[Math.floor(Math.random() * WALK_LINES.length)] };
-      parties.push(wp);
-      addFigure(wp);
-      addFloater(160, 120, '🚶 ' + wp.name + ' walked in · party of ' + wp.size, '#9fb0c7');
+      spawnWalkin();
       walkinT = 20 + Math.random() * 10;
     }
     // phone
@@ -897,6 +962,16 @@
         parties.forEach(function (p) {
           if (p.id === t.partyId) { p.status = 'done'; figExit(figFor(p.id)); }
         });
+      }
+    });
+    // bar solos finish — the stool frees itself, no bussing needed
+    barStools.forEach(function (s) {
+      if (s.state === 'seated' && gameMin >= s.freeAt) {
+        s.state = 'free';
+        parties.forEach(function (p) {
+          if (p.id === s.partyId) { p.status = 'done'; figExit(figFor(p.id)); }
+        });
+        s.partyId = null;
       }
     });
     if (gameMin >= SERVICE_MIN) { endService(true); return; }
@@ -1082,6 +1157,61 @@
     });
     ctx.textAlign = 'left';
   }
+  var pauseRect = null;
+  function drawBar() {
+    var bx = BAR.x, by = BAR.y;
+    // when a solo is selected, the bar glows gold — it's a legal move
+    var sel = null;
+    parties.forEach(function (x) { if (x.id === selectedId) sel = x; });
+    if (sel && sel.status === 'door' && sel.size === 1) {
+      ctx.strokeStyle = '#ffd94d'; ctx.lineWidth = 2 + Math.sin(animT * 5) * 0.7;
+      rr(bx - 5, by - 5, BAR.w + 10, 76, 12); ctx.stroke();
+    }
+    // back shelf with bottles, catching the sunset
+    ctx.fillStyle = '#241a30'; rr(bx, by, BAR.w, 20, 6); ctx.fill();
+    var bottleCols = ['#7ed492', '#e05656', '#ffd94d', '#6ea8ff', '#ff8ac2', '#8ad0ff'];
+    for (var bi = 0; bi < 9; bi++) {
+      ctx.fillStyle = bottleCols[bi % bottleCols.length];
+      ctx.globalAlpha = 0.85;
+      var bh = 9 + (bi % 3) * 2;
+      rr(bx + 14 + bi * 24, by + 17 - bh, 7, bh, 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // the counter: walnut top, slatted front
+    ctx.fillStyle = '#4a2e1c'; rr(bx, by + 20, BAR.w, 22, 6); ctx.fill();
+    ctx.fillStyle = '#6e4a2c'; rr(bx, by + 20, BAR.w, 7, 3); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 1;
+    for (var sx2 = bx + 18; sx2 < bx + BAR.w - 6; sx2 += 22) {
+      ctx.beginPath(); ctx.moveTo(sx2, by + 30); ctx.lineTo(sx2, by + 40); ctx.stroke();
+    }
+    ctx.fillStyle = '#ffd98a'; ctx.font = '800 12.5px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('🍸 THE BAR · SOLOS', bx + BAR.w / 2, by + 32);
+    // a little string of bulbs along the counter front
+    var bulbCols = ['#ffd98a', '#ff8ac2', '#8ad0ff', '#b6ff9e'];
+    for (var bu = 0; bu < 10; bu++) {
+      var twk = 0.65 + 0.35 * Math.sin(animT * 3 + bu * 1.7);
+      ctx.fillStyle = bulbCols[bu % 4];
+      ctx.globalAlpha = twk;
+      ctx.beginPath(); ctx.arc(bx + 14 + bu * 23.5, by + 47, 2.4, 0, 6.29); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    // the stools
+    barStools.forEach(function (s) {
+      var col = s.state === 'free' ? '#2e7d46' : '#7c5cff';
+      ctx.fillStyle = col + '33'; ctx.strokeStyle = col; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(s.cx, s.cy, 12, 0, 6.29); ctx.fill(); ctx.stroke();
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      if (s.state === 'free') {
+        ctx.fillStyle = '#9fb0c7'; ctx.font = '700 10px system-ui, sans-serif';
+        ctx.fillText('🪑', s.cx, s.cy + 1);
+      } else {
+        ctx.fillStyle = '#e8edf5'; ctx.font = '800 9.5px system-ui, sans-serif';
+        ctx.fillText(Math.max(0, Math.ceil(s.freeAt - gameMin)) + 'm', s.cx, s.cy + 1);
+      }
+    });
+    ctx.textAlign = 'left';
+  }
   function drawFloor() {
     // ---- the view beyond the railing: sunset sky, ocean, beach ----
     var sky = ctx.createLinearGradient(0, 0, 0, 114);
@@ -1109,7 +1239,7 @@
     for (var py2 = 180; py2 < H; py2 += 18) ctx.fillRect(308, py2, W - 308, 2);
     ctx.fillStyle = 'rgba(255,200,130,.07)'; ctx.fillRect(308, 162, W - 308, 24);
     drawStringLights(330, 164, 624, 176);
-    drawStringLights(624, 176, 936, 164);
+    drawStringLights(624, 176, 700, 170); // ends at the bar — it has its own bulbs
     ctx.font = '800 13px system-ui, sans-serif'; ctx.fillStyle = '#ffe3b0'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText('🌅 THE DECK', 330, 34);
     drawBand();
@@ -1133,6 +1263,7 @@
         ctx.fillText((p ? p.name + ' ×' + p.size : '') + ' · ' + left + 'm', t.x + t.w / 2, t.y + t.h / 2 + 12);
       }
     });
+    drawBar();
     figures.forEach(function (f) { if (f.mode !== 'seated') drawPerson(f.x, f.y, f.hue, f.scale, f); });
     // host stand + entrance, bottom-left of the deck
     ctx.fillStyle = '#241a30'; rr(330, 384, 96, 80, 10); ctx.fill();
@@ -1144,6 +1275,14 @@
     ctx.fillStyle = '#ffd98a'; ctx.font = '700 10.5px system-ui, sans-serif';
     ctx.fillText('⬆ ENTRANCE', 372, 514);
     ctx.textAlign = 'left';
+    // pause button, top-right over the sky
+    ctx.fillStyle = 'rgba(13,18,32,.82)'; ctx.strokeStyle = '#26334d'; ctx.lineWidth = 1;
+    rr(912, 8, 40, 32, 9); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e8edf5'; ctx.font = '800 14px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('⏸', 932, 25);
+    ctx.textAlign = 'left';
+    pauseRect = { x: 912, y: 8, w: 40, h: 32 };
   }
   function drawFloaters() {
     ctx.textAlign = 'center'; ctx.font = '800 15.5px system-ui, sans-serif';
@@ -1183,7 +1322,7 @@
     ctx.fillText('Golden hour. You run the host stand on a rooftop deck over the beach.', W / 2, 186);
     ctx.font = '400 15px system-ui, sans-serif'; ctx.fillStyle = '#e8c9a0';
     ctx.fillText('Walk-ins climb the stairs all night — and Resy bookings keep pinging in.', W / 2, 222);
-    ctx.fillText('Seat each party at one of your ten tables that fits — exact fits earn ⭐.', W / 2, 246);
+    ctx.fillText('Seat each party at a table that fits — exact fits earn ⭐. Solos can gamble on a bar stool 🍸.', W / 2, 246);
     ctx.fillText('The band is live on the deck. Parties walk to their tables — and walk out', W / 2, 270);
     ctx.fillText('if you keep them waiting: three strikes ends service.', W / 2, 294);
     ctx.fillText('Bus the dirty tables. Survive to 10 PM with the most covers.', W / 2, 318);
@@ -1211,6 +1350,20 @@
     }
     againBtn = drawButton(W / 2 - 120, 330, 240, 54, 'NEXT SERVICE', '#7c5cff');
   }
+  var resumeRect = null;
+  function drawPaused() {
+    ctx.fillStyle = 'rgba(5,8,14,.62)'; ctx.fillRect(0, 0, W, H);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '900 40px system-ui, sans-serif';
+    ctx.shadowColor = 'rgba(255,150,80,.8)'; ctx.shadowBlur = 16;
+    ctx.fillStyle = '#ffb35c';
+    ctx.fillText('⏸ PAUSED', W / 2, 208);
+    ctx.shadowBlur = 0;
+    ctx.font = '600 15px system-ui, sans-serif'; ctx.fillStyle = '#9fb0c7';
+    ctx.fillText('Service is frozen — patience, timers and tables are holding.', W / 2, 248);
+    resumeRect = drawButton(W / 2 - 110, 282, 220, 50, '▶ RESUME', '#2e7d46');
+    ctx.textAlign = 'left';
+  }
   function draw() {
     ctx.clearRect(0, 0, W, H);
     if (state === 'menu') { drawMenu(); return; }
@@ -1218,6 +1371,7 @@
     drawFloor();
     drawPanel();
     drawFloaters();
+    if (paused) drawPaused();
   }
 
   /* ============================== loop ============================== */
@@ -1226,7 +1380,7 @@
     var dt = Math.min(0.05, (ts - lastTs) / 1000 || 0);
     lastTs = ts;
     animT += dt;
-    if (state === 'playing') update(dt);
+    if (state === 'playing' && !paused) update(dt);
     draw();
     requestAnimationFrame(frame);
   }
@@ -1243,10 +1397,19 @@
   function onTap(x, y) {
     if (state === 'menu') { if (inRect(x, y, menuBtn)) { AU.click(); startService(); } return; }
     if (state === 'over') { if (inRect(x, y, againBtn)) { AU.click(); startService(); } return; }
+    if (paused) {
+      if (inRect(x, y, resumeRect) || inRect(x, y, pauseRect)) { paused = false; AU.click(); }
+      return;
+    }
+    if (inRect(x, y, pauseRect)) { paused = true; AU.click(); return; }
     if (inRect(x, y, acceptRect)) { acceptPhone(); return; }
     if (inRect(x, y, declineRect)) { declinePhone(); return; }
     for (var i = 0; i < doorRowRects.length; i++) {
       if (inRect(x, y, doorRowRects[i])) { selectedId = doorRowRects[i].id; return; }
+    }
+    if (selectedId !== null && x >= BAR.x - 4 && x <= BAR.x + BAR.w + 4 && y >= BAR.y - 6 && y <= 244) {
+      seatAtBar(selectedId);
+      return;
     }
     for (var j = 0; j < tables.length; j++) {
       var t = tables[j];
@@ -1261,6 +1424,11 @@
   canvas.addEventListener('pointermove', function (ev) { pointer = toGame(ev); });
   window.addEventListener('keydown', function (ev) {
     if (ev.code === 'Space') { ev.preventDefault(); if (state !== 'playing') startService(); }
+    if ((ev.code === 'KeyP' || ev.code === 'Escape') && state === 'playing') paused = !paused;
+  });
+  window.addEventListener('blur', function () { if (state === 'playing') paused = true; });
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && state === 'playing') paused = true;
   });
 
   /* ============================== test hooks ============================== */
@@ -1269,10 +1437,13 @@
       fmtTime: fmtTime,
       startService: startService, update: update,
       seat: seat, busTable: busTable, forcePhone: forcePhone,
+      seatAtBar: seatAtBar, spawnWalkin: spawnWalkin,
       acceptPhone: acceptPhone, declinePhone: declinePhone, doorList: doorList,
+      setPaused: function (v) { if (state === 'playing') paused = !!v; },
       state: function () {
         return { state: state, gameMin: gameMin, covers: covers, perfectFits: perfectFits,
                  seated: seatedCount, strikes: strikes, parties: parties, tables: tables,
+                 bar: BAR, barStools: barStools, paused: paused,
                  phone: phone, selectedId: selectedId, serviceComplete: serviceComplete, figures: figures.length };
       },
       select: function (id) { selectedId = id; }
