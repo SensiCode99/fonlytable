@@ -821,6 +821,16 @@
     if (t && t.state === 'dirty') { t.state = 'free'; t.partyId = null; return true; }
     return false;
   }
+  function spawnWalkin(size) {
+    var wp = { id: nextId++, name: nextName(),
+               size: size || WALK_SIZES[Math.floor(Math.random() * WALK_SIZES.length)],
+               time: gameMin, source: 'walkin', status: 'door', arrivedAt: gameMin, maxWait: 20,
+               line: WALK_LINES[Math.floor(Math.random() * WALK_LINES.length)] };
+    parties.push(wp);
+    addFigure(wp);
+    addFloater(160, 120, '🚶 ' + wp.name + ' walked in · party of ' + wp.size, '#9fb0c7');
+    return wp;
+  }
   function forcePhone() {
     var time = Math.min(282, gameMin + 32 + Math.random() * 40);
     phone = { name: nextName(), size: RES_SIZES[Math.floor(Math.random() * RES_SIZES.length)],
@@ -876,12 +886,7 @@
     // walk-ins
     walkinT -= dt * MIN_PER_SEC;
     if (walkinT <= 0) {
-      var wp = { id: nextId++, name: nextName(), size: WALK_SIZES[Math.floor(Math.random() * WALK_SIZES.length)],
-                 time: gameMin, source: 'walkin', status: 'door', arrivedAt: gameMin, maxWait: 20,
-                 line: WALK_LINES[Math.floor(Math.random() * WALK_LINES.length)] };
-      parties.push(wp);
-      addFigure(wp);
-      addFloater(160, 120, '🚶 ' + wp.name + ' walked in · party of ' + wp.size, '#9fb0c7');
+      spawnWalkin();
       walkinT = 20 + Math.random() * 10;
     }
     // phone
@@ -1268,7 +1273,7 @@
     module.exports = {
       fmtTime: fmtTime,
       startService: startService, update: update,
-      seat: seat, busTable: busTable, forcePhone: forcePhone,
+      seat: seat, busTable: busTable, forcePhone: forcePhone, spawnWalkin: spawnWalkin,
       acceptPhone: acceptPhone, declinePhone: declinePhone, doorList: doorList,
       state: function () {
         return { state: state, gameMin: gameMin, covers: covers, perfectFits: perfectFits,
